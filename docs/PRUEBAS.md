@@ -97,6 +97,93 @@ Resultados:
 
 Se comprobó el escalado manual de servicios sin necesidad de reconstruir las imágenes Docker.
 
+### Pruebas de carga del 11 de diciembre de 2026
+
+Se implementó un script Python para generar solicitudes concurrentes al microservicio Usuarios mediante API Gateway.
+
+El script se encuentra en:
+
+`scripts/prueba_carga.py`
+
+Las pruebas utilizan una API Key obtenida mediante variables de entorno y registran los códigos HTTP y las latencias de cada solicitud.
+
+### Escenarios evaluados
+
+| Escenario | Solicitudes por segundo programadas | Duración | Solicitudes |
+|---|---:|---:|---:|
+| Carga baja con 2 réplicas | 2 | 60 s | 120 |
+| Carga alta con 2 réplicas | 8 | 60 s | 480 |
+| Carga alta con 1 réplica | 8 | 60 s | 480 |
+| Recuperación | 8 | 60 s | 480 |
+| Escalamiento continuo | 8 | 180 s | 1440 |
+
+### Resultados obtenidos
+
+| Escenario | Exitosas | Errores | Éxito | Latencia media (ms) | P95 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Carga baja con 2 réplicas | 120 | 0 | 100 % | 413.63 | 637.47 |
+| Carga alta con 2 réplicas | 480 | 0 | 100 % | 677.25 | 3314.21 |
+| Carga alta con 1 réplica | 480 | 0 | 100 % | 678.60 | 3349.35 |
+| Recuperación | 480 | 0 | 100 % | 858.32 | 7289.71 |
+| Escalamiento continuo | 1432 | 8 | 99.44 % | 4445.82 | 19466.05 |
+
+Las métricas de latencia corresponden a las solicitudes exitosas.
+
+El percentil 95 representa el tiempo dentro del cual finalizó el 95 % de las solicitudes exitosas.
+
+### Escalamiento de réplicas
+
+Para modificar el número de réplicas del microservicio Usuarios se utilizaron los siguientes comandos desde el nodo Manager:
+
+```bash
+docker service scale nexus_ms-usuarios=1
+docker service scale nexus_ms-usuarios=2
+```
+
+Para verificar el estado del servicio:
+
+```bash
+docker service ls
+docker service ps nexus_ms-usuarios
+```
+
+Durante las pruebas se verificó la reducción del servicio a una réplica y su posterior restauración a dos réplicas.
+
+En la prueba de tráfico continuo se programaron 1440 solicitudes durante 180 segundos.
+
+Se obtuvieron los siguientes resultados:
+
+- 1432 respuestas HTTP 200.
+- 7 respuestas HTTP 429.
+- 1 solicitud sin código HTTP registrado.
+- 99.44 % de solicitudes exitosas.
+- Estado final del microservicio Usuarios: 2/2 réplicas.
+
+### Resultados acumulados
+
+- Solicitudes programadas: 3000.
+- Solicitudes exitosas: 2992.
+- Solicitudes con errores: 8.
+- Tasa de éxito acumulada: 99.73 %.
+
+### Evidencias
+
+- [Carga baja con dos réplicas](../evidencias/carga_baja_2_replicas.csv)
+- [Carga alta con dos réplicas](../evidencias/carga_alta_2_replicas.csv)
+- [Carga alta con una réplica](../evidencias/carga_alta_1_replica.csv)
+- [Prueba de recuperación](../evidencias/carga_recuperacion_2_replicas.csv)
+- [Escalamiento continuo](../evidencias/carga_escalamiento_continuo.csv)
+
+### Alcance de las mediciones
+
+Las tasas de solicitudes por segundo corresponden a la programación del generador de carga y no necesariamente a la tasa efectiva de llegada al servidor.
+
+Las mediciones incluyen el recorrido completo desde el cliente hasta API Gateway y el backend.
+
+No se dispone de una marca temporal exacta para todos los cambios de réplicas durante la prueba continua ni de una comprobación contemporánea del número de réplicas durante la prueba de recuperación.
+
+Las respuestas HTTP 429 son compatibles con mecanismos de limitación de solicitudes, aunque no se confirmó su origen exacto.
+
 ## 7. Pruebas de API Gateway
 
 Se verificó el acceso a las rutas principales mediante API Key.
@@ -112,6 +199,39 @@ Se verificó el acceso a las rutas principales mediante API Key.
 Las pruebas confirmaron que API Gateway exige una API Key válida.
 
 También se identificó que los endpoints directos de los microservicios permanecen accesibles públicamente, lo que constituye una limitación de seguridad pendiente de mejora.
+
+### Validación de seguridad posterior a la integración privada
+
+El 11 de diciembre de 2026 se realizaron nuevas pruebas después de configurar VPC Link, el NLB interno y la restricción de acceso público directo.
+
+| Microservicio | Sin API Key | Con API Key válida |
+|---|---|---|
+| Usuarios | HTTP 403 | HTTP 200 |
+| Historial | HTTP 403 | HTTP 200 |
+| Autenticación | HTTP 403 | HTTP 200 |
+| Documentos | HTTP 403 | HTTP 200 |
+| Búsqueda | HTTP 403 | HTTP 200 |
+
+### Verificación del acceso directo
+
+Se realizaron solicitudes externas a los puertos publicados de los microservicios en las tres instancias EC2.
+
+| Puerto | Microservicio | Accesos directos bloqueados |
+|---|---|---|
+| 8081 | Usuarios | 3 de 3 |
+| 8082 | Historial | 3 de 3 |
+| 8083 | Autenticación | 3 de 3 |
+| 8084 | Documentos | 3 de 3 |
+| 8085 | Búsqueda | 3 de 3 |
+
+Resultados:
+
+- 15 de 15 accesos públicos directos bloqueados.
+- 5 de 5 solicitudes sin API Key rechazadas.
+- 5 de 5 solicitudes con API Key válida exitosas.
+- 25 de 25 comprobaciones con el resultado esperado.
+
+Los microservicios permanecieron disponibles mediante API Gateway después de eliminar la regla de acceso público directo.
 
 ## 8. Pruebas de Amazon SQS
 
@@ -161,6 +281,22 @@ Evidencia de ejecución:
 - Duración: 2 minutos y 59 segundos.
 - Trabajos completados: 13.
 - Artefactos generados: 10.
+
+### Validación del pipeline número 8
+
+| Indicador | Resultado |
+|---|---|
+| Fecha | 11 de diciembre de 2026 |
+| Commit | e7efa43 |
+| Rama | feature/seguridad-api-gateway |
+| Estado | Success |
+| Duración | 3 minutos y 44 segundos |
+| Trabajos exitosos | 13 de 13 |
+| Artefactos | 10 |
+
+Se verificó el despliegue de los cinco microservicios, la disponibilidad de API Gateway, la conectividad privada de Lambda y la eliminación de la regla SSH temporal.
+
+Las pruebas de carga y de integración simultánea se realizaron posteriormente desde un cliente externo.
 
 ## 11. Prueba de integración de extremo a extremo
 
@@ -298,6 +434,68 @@ El registro del historial fue generado automáticamente, sin necesidad de enviar
 
 Para repetir esta prueba se recomienda utilizar un identificador de usuario ficticio diferente y verificar previamente que no tenga registros asociados.
 
+### Prueba E2E con solicitudes simultáneas
+
+El 11 de diciembre de 2026 se ejecutó una prueba automatizada de integración utilizando diez solicitudes concurrentes de registro de documentos.
+
+Script utilizado:
+
+`scripts/prueba_e2e.py`
+
+Identificador del lote:
+
+`20261211_153419_3b58dca7`
+
+### Procedimiento automatizado
+
+1. Verificar la existencia del usuario de prueba.
+2. Generar diez nombres de documentos únicos.
+3. Enviar diez solicitudes POST concurrentes mediante API Gateway.
+4. Registrar los códigos HTTP y los identificadores generados.
+5. Consultar periódicamente el microservicio Historial.
+6. Comprobar la existencia de un historial por cada documento.
+7. Verificar la persistencia de los documentos.
+8. Registrar los resultados en un archivo JSON.
+
+### Resultados
+
+| Indicador | Resultado |
+|---|---|
+| Solicitudes concurrentes | 10 |
+| Respuestas HTTP 200 | 10 |
+| Documentos persistidos | 10 |
+| Identificadores de documentos únicos | 10 |
+| Historiales generados | 10 |
+| Documentos faltantes | 0 |
+| Historiales faltantes | 0 |
+| Duplicados observados | 0 |
+| Latencia mínima de registro | 1707.83 ms |
+| Latencia máxima de registro | 1905.30 ms |
+| Duración total | 9.06 segundos |
+| Resultado de la prueba | APROBADO |
+
+### Verificación de los componentes asíncronos
+
+Después de finalizar la prueba se verificó:
+
+- Diez ejecuciones de Lambda registradas en CloudWatch.
+- Diez respuestas HTTP 200 del microservicio Historial.
+- Cero mensajes pendientes observados en la cola principal SQS.
+- Cero mensajes observados en la Dead Letter Queue.
+- Consumo máximo de memoria de Lambda de 50 MB.
+
+### Evidencia de ejecución
+
+[Resultado de la prueba E2E simultánea](../evidencias/e2e_20261211_153419_3b58dca7.json)
+
+### Alcance de la prueba
+
+Se utilizaron usuarios ficticios y registros de metadatos de documentos, sin cargar archivos PDF reales.
+
+No se observaron duplicados durante el periodo de verificación.
+
+Amazon SQS utiliza un modelo de entrega al menos una vez, por lo que esta prueba no garantiza la ausencia de duplicados en futuras ejecuciones.
+
 ## 12. Verificación de persistencia
 
 Durante el despliegue se identificó una incompatibilidad entre las credenciales de MySQL y el volumen existente.
@@ -322,19 +520,29 @@ Después del despliegue exitoso se verificó que los registros anteriores de Doc
 | Pipeline CI/CD | Exitosa |
 | Integración E2E | Exitosa |
 | Verificación mediante CloudWatch | Exitosa |
+| Protección de acceso directo | 15 de 15 accesos bloqueados |
+| Integración privada mediante VPC Link | Operativa |
+| Lambda con conectividad VPC | Operativa |
+| Pipeline CI/CD número 8 | Exitoso |
+| Pruebas de carga | 2992 de 3000 solicitudes exitosas |
+| Prueba E2E simultánea | 10 de 10 documentos procesados |
+| Persistencia de documentos | 10 de 10 verificados |
+| Generación de historiales | 10 de 10 verificados |
+| Duplicados durante la prueba E2E | 0 observados |
 
 ## 14. Pruebas pendientes y mejoras futuras
 
-- Pruebas de carga con diferentes niveles de concurrencia.
-- Escalabilidad automática basada en métricas.
-- Pruebas automatizadas de lógica de negocio.
-- Pruebas E2E incorporadas directamente al pipeline.
-- Protección completa de los endpoints directos.
-- Validación de idempotencia para evitar registros duplicados.
-- Pruebas de recuperación ante fallos de infraestructura.
+- Incorporar las pruebas de carga y E2E al pipeline CI/CD.
+- Registrar automáticamente los cambios de réplicas durante las pruebas de carga.
+- Ampliar las pruebas de rendimiento a los demás microservicios.
+- Evaluar el comportamiento ante cargas prolongadas.
+- Investigar el origen de las respuestas HTTP 429.
+- Implementar y validar mecanismos de idempotencia.
+- Realizar pruebas controladas de recuperación ante fallos.
+- Incorporar monitoreo automatizado de métricas y alarmas.
 
 ## 15. Conclusión
 
-Las pruebas realizadas permitieron verificar el funcionamiento de los cinco microservicios, la infraestructura distribuida, la persistencia de datos, el despliegue automatizado y la integración asíncrona mediante servicios AWS.
+Las pruebas realizadas en NexusVital permitieron verificar el funcionamiento de la arquitectura distribuida, la comunicación entre los microservicios y la integración con los servicios de AWS.
 
-Los resultados demuestran el funcionamiento de NexusVital dentro del alcance del entorno académico implementado.
+Las pruebas de seguridad confirmaron el bloqueo del acceso público directo a los microservicios. Las pruebas de carga alcanzaron una tasa de éxito del 99,73 %, mientras que la prueba de integración simultánea permitió registrar diez documentos y generar sus respectivos historiales sin duplicados observados.

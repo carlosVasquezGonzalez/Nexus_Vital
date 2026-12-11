@@ -38,18 +38,33 @@ La infraestructura cuenta con seis servicios y once réplicas en total.
 
 ## 4. Requisitos de red
 
-Los siguientes puertos deben estar habilitados entre los nodos del clúster mediante el Security Group:
+## 4. Requisitos de red
 
-| Puerto | Protocolo | Finalidad |
-|---|---|---|
-| 2377 | TCP | Administración del clúster |
-| 7946 | TCP y UDP | Descubrimiento y comunicación entre nodos |
-| 4789 | UDP | Comunicación de la red overlay |
-| 22 | TCP | Administración mediante SSH |
+El Security Group del clúster controla las comunicaciones entre los nodos y el acceso a los servicios publicados.
 
-El acceso SSH debe restringirse a orígenes autorizados.
+| Puerto | Protocolo | Origen autorizado | Finalidad |
+|---|---|---|---|
+| 2377 | TCP | Security Group del clúster | Administración de Swarm |
+| 7946 | TCP y UDP | Security Group del clúster | Comunicación entre nodos |
+| 4789 | UDP | Security Group del clúster | Red overlay |
+| 22 | TCP | Direcciones IP autorizadas | Administración SSH |
+| 8081-8085 | TCP | Security Group del NLB | Acceso a microservicios |
 
-Los puertos 8081 a 8085 se encuentran habilitados para las pruebas académicas. Como mejora de seguridad, se debe restringir el acceso directo al backend para evitar que se omita API Gateway.
+### Seguridad del acceso al backend
+
+Los cinco microservicios mantienen sus puertos publicados mediante Docker Swarm, pero el acceso directo desde Internet se encuentra restringido mediante el Security Group.
+
+API Gateway utiliza VPC Link para comunicarse con el Network Load Balancer interno.
+
+El NLB distribuye las solicitudes hacia los nodos EC2 y Docker Swarm utiliza su routing mesh para dirigirlas hacia las réplicas disponibles.
+
+El 11 de diciembre de 2026 se verificó el bloqueo de los 15 accesos públicos directos evaluados.
+
+### Acceso SSH automatizado
+
+GitHub Actions autoriza temporalmente la dirección IP del runner mediante una regla SSH con máscara /32.
+
+El workflow incorpora una etapa de limpieza para eliminar la regla temporal al finalizar el despliegue.
 
 ## 5. Inicializar el nodo Manager
 
@@ -233,6 +248,47 @@ Esta prueba permite demostrar el ajuste dinámico de réplicas y la continuidad 
 
 El número máximo de réplicas debe ajustarse a los recursos disponibles en las instancias EC2.
 
+### Pruebas de escalabilidad bajo carga
+
+El 11 de diciembre de 2026 se realizaron pruebas de carga mediante el script `scripts/prueba_carga.py`.
+
+Las solicitudes fueron dirigidas al microservicio Usuarios mediante API Gateway.
+
+| Escenario | Solicitudes | Exitosas | Latencia media (ms) |
+|---|---:|---:|---:|
+| Carga baja con 2 réplicas | 120 | 120 | 413.63 |
+| Carga alta con 2 réplicas | 480 | 480 | 677.25 |
+| Carga alta con 1 réplica | 480 | 480 | 678.60 |
+| Recuperación | 480 | 480 | 858.32 |
+| Escalamiento continuo | 1440 | 1432 | 4445.82 |
+
+Durante las pruebas se modificó el número de réplicas del microservicio Usuarios y se verificó su restauración a dos réplicas.
+
+### Estado final del clúster
+
+| Servicio | Réplicas operativas |
+|---|---|
+| nexus_ms-usuarios | 2/2 |
+| nexus_ms-historial | 2/2 |
+| nexus_ms-autenticacion | 2/2 |
+| nexus_ms-documentos | 2/2 |
+| nexus_ms-busqueda | 2/2 |
+| nexus_mysql | 1/1 |
+
+Total: 11 réplicas operativas.
+
+### Alcance de las pruebas
+
+Se obtuvieron 2992 respuestas exitosas de 3000 solicitudes programadas.
+
+La prueba de tráfico continuo registró siete respuestas HTTP 429 y una solicitud sin código HTTP.
+
+No se confirmó el momento exacto de todos los cambios de réplicas durante el tráfico continuo ni el número de réplicas durante la prueba de recuperación.
+
+El escalamiento implementado es manual mediante Docker Swarm.
+
+Los resultados detallados y las evidencias se encuentran en [PRUEBAS.md](PRUEBAS.md).
+
 ## 12. Retirar un nodo Worker
 
 Desde el Manager:
@@ -267,6 +323,12 @@ Al reiniciar el laboratorio, se debe verificar:
 - Variable HISTORIAL_URL de Lambda.
 - Estado del disparador SQS asociado a Lambda.
 - Estado de los nodos y servicios Docker Swarm.
+- Estado del Network Load Balancer interno.
+- Estado de salud de los Target Groups.
+- Disponibilidad de VPC Link.
+- Configuración privada de Lambda.
+- Restricción de acceso público directo a los microservicios.
+- Ausencia de reglas SSH temporales residuales.
 
 Si cambia la dirección pública del Manager, se deben actualizar las configuraciones que dependan de ella.
 
@@ -274,8 +336,10 @@ Si cambia la dirección pública del Manager, se deben actualizar las configurac
 
 - Implementar alta disponibilidad del plano de control mediante managers adicionales.
 - Migrar MySQL a un servicio administrado como Amazon RDS.
-- Restringir el acceso directo a los microservicios.
-- Implementar un mecanismo seguro de acceso SSH para futuros despliegues automatizados.
-- Incorporar pruebas de carga y escalabilidad automática basada en métricas.
-
-La configuración actual permite demostrar el funcionamiento de una arquitectura distribuida en un entorno académico.
+- Implementar escalabilidad automática basada en métricas.
+- Incorporar monitoreo centralizado del consumo de CPU y memoria.
+- Automatizar el registro de los cambios de réplicas durante las pruebas.
+- Ampliar las pruebas de rendimiento a los demás microservicios.
+- Incorporar mecanismos adicionales de limpieza de reglas SSH temporales.
+- Implementar alta disponibilidad en múltiples zonas de disponibilidad.
+- Incorporar cifrado TLS en las comunicaciones internas.

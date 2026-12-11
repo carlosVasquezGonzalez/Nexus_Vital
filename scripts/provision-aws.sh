@@ -16,6 +16,8 @@ LAMBDA_ROLE_NAME="${LAMBDA_ROLE_NAME:-LabRole}"
 API_NAME="${API_NAME:-nexus-api}"
 API_STAGE="${API_STAGE:-prod}"
 HISTORIAL_URL="${HISTORIAL_URL:?Debes definir HISTORIAL_URL}"
+LAMBDA_SUBNET_ID="${LAMBDA_SUBNET_ID:-subnet-00131422430030ccd}"
+LAMBDA_SECURITY_GROUP_ID="${LAMBDA_SECURITY_GROUP_ID:-sg-07e72444d27ebde9f}"
 
 log() { echo "==> $*"; }
 
@@ -79,10 +81,11 @@ LAMBDA_ENV=$(echo "$CURRENT_ENV" | jq -c \
 
 aws lambda update-function-configuration \
   --function-name "$LAMBDA_NAME" \
+  --vpc-config "SubnetIds=$LAMBDA_SUBNET_ID,SecurityGroupIds=$LAMBDA_SECURITY_GROUP_ID" \
   --environment "$LAMBDA_ENV" >/dev/null
 
 aws lambda wait function-updated --function-name "$LAMBDA_NAME"
-echo "    HISTORIAL_URL configurada"
+echo "    HISTORIAL_URL y conexion privada VPC configuradas"
 
 log "4/5 Trigger SQS -> Lambda"
 MAPPING=$(aws lambda list-event-source-mappings --function-name "$LAMBDA_NAME" \

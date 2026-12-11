@@ -1,0 +1,134 @@
+{
+    "lote": "20261211_153419_3b58dca7",
+    "solicitudes": 10,
+    "documentos_creados": 10,
+    "documentos_persistidos": 10,
+    "ids_unicos": 10,
+    "historiales_correctos": 10,
+    "historiales_duplicados": 0,
+    "historiales_faltantes": 0,
+    "duracion_segundos": 9.06,
+    "aprobado": true,
+    "detalle": [
+        {
+            "numero": 1,
+            "nombre": "e2e_20261211_153419_3b58dca7_01.pdf",
+            "http": 200,
+            "documentoId": 12,
+            "latencia_ms": 1902.05,
+            "historiales": 1,
+            "historialIds": [
+                21
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 2,
+            "nombre": "e2e_20261211_153419_3b58dca7_02.pdf",
+            "http": 200,
+            "documentoId": 19,
+            "latencia_ms": 1905.3,
+            "historiales": 1,
+            "historialIds": [
+                23
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 3,
+            "nombre": "e2e_20261211_153419_3b58dca7_03.pdf",
+            "http": 200,
+            "documentoId": 15,
+            "latencia_ms": 1841.45,
+            "historiales": 1,
+            "historialIds": [
+                15
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 4,
+            "nombre": "e2e_20261211_153419_3b58dca7_04.pdf",
+            "http": 200,
+            "documentoId": 18,
+            "latencia_ms": 1795.75,
+            "historiales": 1,
+            "historialIds": [
+                17
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 5,
+            "nombre": "e2e_20261211_153419_3b58dca7_05.pdf",
+            "http": 200,
+            "documentoId": 16,
+            "latencia_ms": 1850.8,
+            "historiales": 1,
+            "historialIds": [
+                20
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 6,
+            "nombre": "e2e_20261211_153419_3b58dca7_06.pdf",
+            "http": 200,
+            "documentoId": 17,
+            "latencia_ms": 1771.02,
+            "historiales": 1,
+            "historialIds": [
+                16
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 7,
+            "nombre": "e2e_20261211_153419_3b58dca7_07.pdf",
+            "http": 200,
+            "documentoId": 14,
+            "latencia_ms": 1784.43,
+            "historiales": 1,
+            "historialIds": [
+                22
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 8,
+            "nombre": "e2e_20261211_153419_3b58dca7_08.pdf",
+            "http": 200,
+            "documentoId": 21,
+            "latencia_ms": 1711.76,
+            "historiales": 1,
+            "historialIds": [
+                19
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 9,
+            "nombre": "e2e_20261211_153419_3b58dca7_09.pdf",
+            "http": 200,
+            "documentoId": 20,
+            "latencia_ms": 1707.83,
+            "historiales": 1,
+            "historialIds": [
+                18
+            ],
+            "documentosPersistidos": 1
+        },
+        {
+            "numero": 10,
+            "nombre": "e2e_20261211_153419_3b58dca7_10.pdf",
+            "http": 200,
+            "documentoId": 13,
+            "latencia_ms": 1718.85,
+            "historiales": 1,
+            "historialIds": [
+                24
+            ],
+            "documentosPersistidos": 1
+        }
+    ]
+}

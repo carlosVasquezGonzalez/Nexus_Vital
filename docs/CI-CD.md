@@ -46,7 +46,11 @@ Esto permite identificar la versión desplegada y facilita la trazabilidad.
 
 ### Etapa 3: Aprovisionamiento AWS
 
-El pipeline ejecuta el script:
+El pipeline obtiene automáticamente la dirección DNS del Network Load Balancer interno denominado `nexus-nlb-interno`.
+
+Esta dirección permite configurar la variable HISTORIAL_URL utilizada por AWS Lambda.
+
+Posteriormente, se ejecuta el script:
 
 ```bash
 bash scripts/provision-aws.sh
@@ -59,6 +63,7 @@ Este script realiza las siguientes operaciones:
 - Creación o configuración de la Dead Letter Queue.
 - Configuración de la política de redirección de mensajes.
 - Creación o actualización de la función Lambda.
+- Configuración de la conectividad VPC de Lambda.
 - Configuración del disparador SQS.
 - Actualización de las variables de entorno de Lambda.
 - Verificación de los requisitos de API Key en API Gateway.
@@ -66,11 +71,29 @@ Este script realiza las siguientes operaciones:
 
 El script reutiliza los recursos existentes cuando corresponde.
 
-Las instancias EC2, el clúster inicial y la creación original de API Gateway requieren configuración previa.
+Las instancias EC2, el clúster inicial, los Security Groups, el NLB, los Target Groups, VPC Link y la creación original de API Gateway requieren configuración previa.
 
 ### Etapa 4: Despliegue en Docker Swarm
 
 GitHub Actions establece una conexión SSH con el nodo Manager de AWS.
+
+#### Autorización temporal de acceso SSH
+
+Antes de establecer la conexión, el workflow obtiene la dirección IP pública del runner de GitHub Actions.
+
+Mediante AWS CLI se crea una regla temporal en el Security Group del clúster con las siguientes características:
+
+| Configuración | Valor |
+|---|---|
+| Protocolo | TCP |
+| Puerto | 22 |
+| Origen | Dirección IP del runner |
+| Máscara | /32 |
+| Duración | Durante el despliegue |
+
+El identificador de la regla creada se almacena como una salida del paso correspondiente.
+
+#### Despliegue de los servicios
 
 El archivo `docker-compose.yml` se transfiere al servidor y se ejecuta el despliegue del stack NexusVital.
 
@@ -82,18 +105,35 @@ Las imágenes se despliegan utilizando la etiqueta correspondiente al commit pro
 
 El pipeline verifica que los seis servicios alcancen el número de réplicas configurado.
 
+#### Revocación del acceso SSH
+
+Al finalizar el trabajo de despliegue, el workflow ejecuta una etapa de limpieza mediante la condición always().
+
+Esta etapa elimina la regla temporal utilizando su identificador específico, sin modificar las reglas permanentes de administración.
+
+Después de la ejecución número 8 se verificó que no permanecieran reglas SSH temporales del runner.
+
 ### Etapa 5: Verificación del despliegue
 
-Se ejecutan pruebas de acceso a API Gateway.
+El pipeline obtiene la dirección de API Gateway y recupera la API Key mediante AWS CLI.
 
-| Prueba | Resultado esperado |
-|---|---|
-| Petición sin API Key | HTTP 403 |
-| Petición con API Key válida | HTTP 200 |
+El valor de la clave se enmascara en los registros de GitHub Actions.
 
-Estas pruebas permiten comprobar la disponibilidad del endpoint Usuarios y la protección de la ruta mediante API Key.
+Se realizan pruebas automatizadas sobre las cinco rutas principales:
 
-Las pruebas completas de los demás microservicios y del flujo E2E se realizan adicionalmente.
+| Ruta | Sin API Key | Con API Key válida |
+|---|---|---|
+| /api/usuarios | HTTP 403 | HTTP 200 |
+| /api/historiales | HTTP 403 | HTTP 200 |
+| /api/autenticacion | HTTP 403 | HTTP 200 |
+| /api/documentos | HTTP 403 | HTTP 200 |
+| /api/busqueda | HTTP 403 | HTTP 200 |
+
+El workflow incorpora reintentos para las consultas autorizadas mientras los servicios alcanzan su disponibilidad.
+
+Si alguna ruta no devuelve el código HTTP esperado, la etapa de verificación finaliza con error.
+
+Las pruebas de carga y las pruebas E2E simultáneas se ejecutan adicionalmente mediante scripts Python desde un entorno externo al clúster.
 
 ## 4. Flujo del pipeline
 
@@ -147,6 +187,31 @@ Posteriormente, se verificó directamente desde el nodo Manager que los servicio
 Total: 11 réplicas operativas.
 
 Los cinco microservicios respondieron correctamente a sus endpoints de salud y consultas funcionales, obteniendo códigos HTTP 200.
+### Ejecución posterior a las mejoras de seguridad
+
+El 11 de diciembre de 2026 se ejecutó nuevamente el pipeline después de incorporar la conectividad privada y la autorización temporal de SSH.
+
+| Elemento | Resultado |
+|---|---|
+| Workflow | CI/CD NexusVital |
+| Ejecución | Número 8 |
+| Rama | feature/seguridad-api-gateway |
+| Commit | e7efa43 |
+| Estado | Success |
+| Duración | 3 minutos y 44 segundos |
+| Trabajos completados | 13 de 13 |
+| Artefactos generados | 10 |
+
+Después del despliegue se verificaron los siguientes componentes:
+
+- Tres nodos Docker Swarm en estado Ready y Active.
+- Cinco microservicios Java con dos réplicas cada uno.
+- Una réplica operativa de MySQL.
+- Imágenes Docker con la etiqueta e7efa43.
+- Disponibilidad de las cinco rutas de API Gateway.
+- Disparador SQS de Lambda habilitado.
+- Ausencia de reglas SSH temporales residuales.
+- Restricción del acceso público directo a los microservicios.
 
 ## 7. Validación de integración posterior al despliegue
 
@@ -182,15 +247,15 @@ Después de solucionar estos problemas, el pipeline finalizó correctamente y se
 ## 9. Limitaciones y mejoras futuras
 
 - Ampliar las pruebas automatizadas para cubrir la lógica de negocio.
-- Incorporar pruebas E2E automatizadas dentro del pipeline.
+- Incorporar las pruebas E2E y de carga directamente dentro del pipeline.
 - Automatizar la creación inicial de toda la infraestructura cloud.
-- Incorporar verificaciones adicionales de salud durante el despliegue.
-- Implementar un mecanismo seguro de conexión entre GitHub Actions y el Manager.
+- Incorporar verificaciones adicionales de salud y finalización de las actualizaciones durante el despliegue.
+- Implementar mecanismos adicionales de limpieza de reglas SSH ante interrupciones inesperadas del runner.
 - Actualizar las credenciales temporales cuando AWS Academy lo requiera.
 
-Durante las pruebas se habilitó temporalmente el acceso SSH necesario para GitHub Actions. Esta regla fue eliminada posteriormente por seguridad.
+Actualmente, el pipeline automatiza la autorización y revocación del acceso SSH temporal mediante reglas restringidas a la dirección IP del runner.
 
-Para ejecutar nuevos despliegues será necesario disponer de un mecanismo de acceso SSH autorizado.
+La eliminación de estas reglas depende de que la etapa de limpieza pueda ejecutarse correctamente y disponga de credenciales AWS vigentes.
 
 ## 10. Conclusión
 

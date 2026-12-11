@@ -113,7 +113,6 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-      HISTORIAL_URL: http://${{ secrets.MANAGER_HOST }}:8082/api/historiales
     outputs:
       sqs_queue_url: ${{ steps.provision.outputs.sqs_queue_url }}
     steps:
@@ -124,6 +123,20 @@ jobs:
             echo "::error title=Credenciales AWS vencidas::Las credenciales de AWS Academy caducan al reiniciar el lab. Actualiza los Secrets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY y AWS_SESSION_TOKEN y vuelve a ejecutar el workflow."
             exit 1
           fi
+      - name: Obtener direccion privada del NLB
+        run: |
+          NLB_DNS=$(aws elbv2 describe-load-balancers \
+            --names nexus-nlb-interno \
+            --query 'LoadBalancers[0].DNSName' \
+            --output text)
+
+          if [ -z "$NLB_DNS" ] || [ "$NLB_DNS" = "None" ]; then
+            echo "::error::No se encontro el NLB interno"
+            exit 1
+          fi
+
+          echo "HISTORIAL_URL=http://${NLB_DNS}:8082/api/historiales" >> "$GITHUB_ENV"
+
       - name: Provisionar servicios
         id: provision
         run: bash scripts/provision-aws.sh
@@ -138,10 +151,31 @@ jobs:
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASSWORD }}
       SQS_QUEUE_URL: ${{ needs.provision-aws.outputs.sqs_queue_url }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      SWARM_SECURITY_GROUP_ID: sg-080bda63005da8c74
     steps:
       - uses: actions/checkout@v4
       - name: Calcular tag
         run: echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Autorizar SSH temporal para GitHub Actions
+        id: ssh_access
+        run: |
+          set -euo pipefail
+
+          RUNNER_IP=$(curl -4 -fsS --max-time 15 https://checkip.amazonaws.com)
+
+          RULE_ID=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$SWARM_SECURITY_GROUP_ID" \
+            --protocol tcp \
+            --port 22 \
+            --cidr "${RUNNER_IP}/32" \
+            --query 'SecurityGroupRules[0].SecurityGroupRuleId' \
+            --output text)
+
+          echo "rule_id=$RULE_ID" >> "$GITHUB_OUTPUT"
+          echo "Acceso SSH temporal autorizado"
 
       - name: Configurar SSH
         run: |
@@ -190,6 +224,16 @@ jobs:
           docker stack ps nexus --filter desired-state=running
           exit 1
           EOF
+      - name: Revocar acceso SSH temporal
+        if: ${{ always() && steps.ssh_access.outputs.rule_id != '' }}
+        env:
+          RULE_ID: ${{ steps.ssh_access.outputs.rule_id }}
+        run: |
+          aws ec2 revoke-security-group-ingress \
+            --group-id "$SWARM_SECURITY_GROUP_ID" \
+            --security-group-rule-ids "$RULE_ID"
+
+          echo "Acceso SSH temporal eliminado"
 
   # ------------------------------------------------------------------ Verificación end-to-end por el Gateway
   verify:
@@ -207,23 +251,47 @@ jobs:
             echo "::error title=Credenciales AWS vencidas::Actualiza AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY y AWS_SESSION_TOKEN en los Secrets."
             exit 1
           }
-      - name: Probar el sistema a través del API Gateway
+      - name: Verificar los cinco microservicios
         run: |
+          set -euo pipefail
+
           API_ID=$(aws apigateway get-rest-apis --query "items[?name=='nexus-api'].id | [0]" --output text)
-          URL="https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com/prod/api/usuarios"
+          BASE_URL="https://${API_ID}.execute-api.${AWS_REGION}.amazonaws.com/prod"
+
           KEY_ID=$(aws apigateway get-api-keys --query "items[?name=='nexus-key'].id | [0]" --output text)
           KEY=$(aws apigateway get-api-key --api-key "$KEY_ID" --include-value --query value --output text)
           echo "::add-mask::$KEY"
 
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL")
-          echo "Sin API key -> HTTP $code (esperado 403)"
-          [ "$code" = "403" ] || { echo "::error::El Gateway no bloquea peticiones sin key"; exit 1; }
+          for ruta in usuarios historiales autenticacion documentos busqueda; do
+            URL="${BASE_URL}/api/${ruta}"
 
-          for i in $(seq 1 12); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -H "x-api-key: $KEY" "$URL")
-            echo "Con API key -> HTTP $code (intento $i/12)"
-            [ "$code" = "200" ] && { echo "Sistema operativo detrás del Gateway"; exit 0; }
-            sleep 15
+            echo "Verificando microservicio: $ruta"
+
+            code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$URL" || true)
+            echo "Sin API Key: HTTP $code"
+
+            if [ "$code" != "403" ]; then
+              echo "::error::Acceso sin API Key no bloqueado en $ruta"
+              exit 1
+            fi
+
+            for i in $(seq 1 12); do
+              code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -H "x-api-key: $KEY" "$URL" || true)
+              echo "Con API Key: HTTP $code (intento $i/12)"
+
+              if [ "$code" = "200" ]; then
+                break
+              fi
+
+              sleep 15
+            done
+
+            if [ "$code" != "200" ]; then
+              echo "::error::Microservicio $ruta no disponible"
+              exit 1
+            fi
+
+            echo "Microservicio $ruta validado correctamente"
           done
-          echo "::error::El backend no respondió 200 a través del Gateway (revisa IP del manager en la integración y security group)"
-          exit 1
+
+          echo "Los cinco microservicios fueron validados"
