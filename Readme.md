@@ -35,18 +35,35 @@ El sistema está compuesto por cinco microservicios con responsabilidades indepe
 - AWS Lambda con Python 3.12
 - Amazon API Gateway
 - Amazon CloudWatch
+- AWS Network Load Balancer (NLB).
+- Amazon API Gateway VPC Link.
+- Amazon VPC.
+- AWS Security Groups.
+- Python para pruebas automatizadas de carga e integración.
 
 ## Arquitectura del sistema
 
-La infraestructura cloud está compuesta por tres instancias EC2:
+NexusVital utiliza una arquitectura distribuida de microservicios desplegada sobre tres instancias Amazon EC2 mediante Docker Swarm.
 
-- Un nodo Manager encargado de administrar el clúster y alojar MySQL.
-- Dos nodos Worker encargados de ejecutar los microservicios.
-- Dos réplicas por cada microservicio Java.
-- Una réplica de MySQL con almacenamiento persistente.
-- Una red overlay para la comunicación entre los servicios.
+La infraestructura está compuesta por:
 
-Los microservicios utilizan actualmente una base de datos compartida denominada `nexusvital_db`.
+- Un nodo Manager.
+- Dos nodos Worker.
+- Cinco microservicios Java con dos réplicas cada uno.
+- Una instancia MySQL con almacenamiento persistente.
+- Una red overlay para la comunicación interna.
+- Un Network Load Balancer interno.
+- API Gateway con VPC Link.
+- Amazon SQS y Dead Letter Queue.
+- AWS Lambda con conectividad VPC.
+- Amazon CloudWatch.
+- GitHub Actions para integración y despliegue continuo.
+
+Las solicitudes externas ingresan mediante API Gateway utilizando HTTPS y una API Key.
+
+API Gateway se comunica con el NLB interno mediante VPC Link. El balanceador distribuye las solicitudes hacia los nodos del clúster Docker Swarm.
+
+Los puertos de los microservicios permanecen restringidos al acceso público directo.
 
 ### Diagrama de arquitectura original
 
@@ -54,36 +71,75 @@ Los microservicios utilizan actualmente una base de datos compartida denominada 
 
 ## Integración asíncrona
 
-Cuando se registra un documento médico, el microservicio Documentos publica un evento en Amazon SQS.
+El microservicio Documentos publica eventos en Amazon SQS después de registrar los metadatos de un documento.
 
-AWS Lambda consume el mensaje y realiza una petición al microservicio Historial, generando automáticamente un registro asociado al documento.
+AWS Lambda consume estos eventos y realiza una solicitud al microservicio Historial mediante el NLB interno.
 
-El flujo implementado es:
+Flujo implementado:
 
-Cliente → API Gateway → Documentos → Amazon SQS → AWS Lambda → Historial → MySQL.
+Cliente → API Gateway → VPC Link → NLB interno → Documentos → Amazon SQS → AWS Lambda → NLB interno → Historial → MySQL.
 
-La respuesta final puede consultarse mediante API Gateway.
+El procesamiento asíncrono permite generar registros de historial a partir de los eventos publicados por Documentos.
 
+### Validación de integración
+
+- 10 solicitudes concurrentes de registro de documentos.
+- 10 documentos persistidos.
+- 10 historiales generados.
+- 0 duplicados observados durante la verificación.
+- Tiempo total de ejecución: 9.06 segundos.
+
+[Evidencia de integración E2E](evidencias/e2e_20261211_153419_3b58dca7.json)
 ## Integración y despliegue continuo (CI/CD)
 
-El proyecto cuenta con un pipeline implementado mediante GitHub Actions, compuesto por las siguientes etapas:
+El proyecto utiliza GitHub Actions para automatizar las siguientes etapas:
 
-1. Ejecución de pruebas automatizadas.
+1. Compilación y pruebas automatizadas mediante Maven.
 2. Construcción de imágenes Docker.
 3. Publicación de imágenes en Docker Hub.
 4. Aprovisionamiento y configuración de servicios AWS.
-5. Despliegue de microservicios en Docker Swarm.
-6. Verificación de funcionamiento mediante pruebas de acceso.
+5. Autorización temporal de acceso SSH.
+6. Despliegue del stack Docker Swarm.
+7. Verificación del número de réplicas.
+8. Revocación del acceso SSH temporal.
+9. Verificación de las cinco rutas mediante API Gateway.
 
-Se utilizan etiquetas de imágenes asociadas al commit para facilitar la trazabilidad de los despliegues.
+### Ejecución validada
+
+| Indicador | Resultado |
+|---|---|
+| Pipeline | CI/CD NexusVital #8 |
+| Commit | e7efa43 |
+| Estado | Success |
+| Duración | 3 minutos y 44 segundos |
+| Trabajos exitosos | 13 de 13 |
+| Artefactos generados | 10 |
+
+[Documentación del pipeline CI/CD](docs/CI-CD.md)
 
 ## Seguridad
 
-API Gateway controla el acceso a sus rutas mediante API Key.
+La arquitectura incorpora los siguientes mecanismos de protección:
 
-Las credenciales utilizadas por el pipeline se administran mediante GitHub Secrets, evitando incluirlas directamente en el código fuente.
+- API Gateway con acceso HTTPS.
+- API Key requerida en las rutas de los microservicios.
+- Integración privada mediante VPC Link.
+- Network Load Balancer interno.
+- Restricción del acceso público directo a los puertos 8081 a 8085.
+- Security Groups con reglas de acceso restringidas.
+- Conectividad privada de AWS Lambda.
+- Acceso SSH temporal para GitHub Actions.
+- Almacenamiento de credenciales mediante GitHub Secrets.
 
-Actualmente, los endpoints directos de los microservicios permanecen accesibles para las pruebas académicas. Como mejora futura, se considera restringir el acceso directo al backend.
+### Validación de seguridad
+
+| Prueba | Resultado |
+|---|---|
+| Accesos directos bloqueados | 15 de 15 |
+| Solicitudes sin API Key | 5 de 5 rechazadas con HTTP 403 |
+| Solicitudes con API Key | 5 de 5 exitosas con HTTP 200 |
+
+La API Key controla el acceso a las rutas, pero no sustituye un mecanismo de autenticación y autorización individual de usuarios.
 
 ## Documentación
 
@@ -96,6 +152,34 @@ Actualmente, los endpoints directos de los microservicios permanecen accesibles 
 
 ## Estado del proyecto
 
-El sistema fue desplegado y validado mediante pruebas locales, pruebas de escalabilidad, ejecución del pipeline CI/CD y pruebas de integración de extremo a extremo.
+## Estado del proyecto
 
-Proyecto académico desarrollado para la asignatura Java: Diseño y Construcción de Soluciones Nativas en Nube.
+| Componente | Estado |
+|---|---|
+| Cinco microservicios Spring Boot | Operativos |
+| Persistencia MySQL | Operativa |
+| Docker Swarm | Operativo |
+| API Gateway | Operativo |
+| VPC Link | Operativo |
+| Network Load Balancer interno | Operativo |
+| Amazon SQS y DLQ | Configurados |
+| AWS Lambda | Operativa |
+| Amazon CloudWatch | Operativo |
+| Pipeline CI/CD | Validado |
+| Restricción de acceso público directo | Validada |
+| Escalabilidad manual | Validada |
+| Pruebas de carga | Ejecutadas |
+| Integración E2E simultánea | Validada |
+
+### Resultados de las pruebas
+
+- 3000 solicitudes programadas en cinco escenarios de carga.
+- 2992 solicitudes exitosas.
+- 99.73 % de éxito acumulado.
+- 10 documentos registrados mediante solicitudes concurrentes.
+- 10 historiales generados.
+- 0 duplicados observados durante la prueba E2E.
+
+Las limitaciones y los resultados detallados se encuentran en [PRUEBAS.md](docs/PRUEBAS.md).
+
+Proyecto académico desarrollado para la asignatura Java: Diseño y Construcción de Soluciones Nativas en Nube, Duoc UC.

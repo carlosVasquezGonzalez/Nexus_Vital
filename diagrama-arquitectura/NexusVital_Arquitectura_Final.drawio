@@ -1,0 +1,161 @@
+<mxGraphModel dx="2632" dy="1054" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="title" parent="1" style="text;html=1;fontSize=26;fontStyle=1;align=left;fontColor=#1F6FB2;" value="NexusVital | Arquitectura implementada en AWS" vertex="1">
+      <mxGeometry height="45" width="1500" x="30" y="15" as="geometry" />
+    </mxCell>
+    <mxCell id="vpc" parent="1" style="rounded=1;dashed=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6486a5;verticalAlign=top;fontStyle=1;fontSize=16;spacingTop=8;" value="Amazon VPC · Security Groups · acceso backend restringido" vertex="1">
+      <mxGeometry height="710" width="1110" x="450" y="85" as="geometry" />
+    </mxCell>
+    <mxCell id="swarm" parent="1" style="rounded=1;dashed=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6486a5;verticalAlign=top;fontStyle=1;fontSize=16;spacingTop=8;" value="Docker Swarm · 3 EC2 t3.small · red overlay nexus-net" vertex="1">
+      <mxGeometry height="620" width="780" x="750" y="140" as="geometry" />
+    </mxCell>
+    <mxCell id="client" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Cliente API / Postman" vertex="1">
+      <mxGeometry height="65" width="150" x="30" y="230" as="geometry" />
+    </mxCell>
+    <mxCell id="gateway" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3498db;strokeColor=#1F6FB2;fontColor=#ffffff;fontStyle=1;" value="Amazon API Gateway&lt;br&gt;REST API · API Key" vertex="1">
+      <mxGeometry height="65" width="190" x="220" y="230" as="geometry" />
+    </mxCell>
+    <mxCell id="nlb" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="NLB interno&lt;br&gt;5 listeners TCP&lt;br&gt;5 Target Groups&lt;br&gt;3 nodos por grupo" vertex="1">
+      <mxGeometry height="110" width="210" x="490" y="210" as="geometry" />
+    </mxCell>
+    <mxCell id="mesh" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Routing mesh&lt;br&gt;8081–8085" vertex="1">
+      <mxGeometry height="110" width="150" x="780" y="210" as="geometry" />
+    </mxCell>
+    <mxCell id="workers" parent="1" style="text;html=1;fontStyle=1;fontSize=15;align=center;" value="2 Workers · 10 tareas Java" vertex="1">
+      <mxGeometry height="35" width="300" x="970" y="180" as="geometry" />
+    </mxCell>
+    <mxCell id="msGestion" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#27ae60;strokeColor=#1e8449;fontColor=#ffffff;fontStyle=1;" value="Usuarios&lt;br&gt;8081 · 2 réplicas" vertex="1">
+      <mxGeometry height="60" width="280" x="980" y="225" as="geometry" />
+    </mxCell>
+    <mxCell id="meshmsGestion" edge="1" parent="1" source="mesh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.16666666666666666;entryX=0;entryY=0.5;" target="msGestion" value="8081">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="msHistorial" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#16a085;strokeColor=#0e6655;fontColor=#ffffff;fontStyle=1;" value="Historial clínico&lt;br&gt;8082 · 2 réplicas" vertex="1">
+      <mxGeometry height="60" width="280" x="980" y="310" as="geometry" />
+    </mxCell>
+    <mxCell id="meshmsHistorial" edge="1" parent="1" source="mesh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.3333333333333333;entryX=0;entryY=0.5;" target="msHistorial" value="8082">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="msAuth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e67e22;strokeColor=#a04000;fontColor=#ffffff;fontStyle=1;" value="Autenticación / consentimiento&lt;br&gt;8083 · 2 réplicas" vertex="1">
+      <mxGeometry height="60" width="280" x="980" y="395" as="geometry" />
+    </mxCell>
+    <mxCell id="meshmsAuth" edge="1" parent="1" source="mesh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="msAuth" value="8083">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="msDocs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2980b9;strokeColor=#1b4f72;fontColor=#ffffff;fontStyle=1;" value="Documentos / exámenes&lt;br&gt;8084 · 2 réplicas" vertex="1">
+      <mxGeometry height="60" width="280" x="980" y="480" as="geometry" />
+    </mxCell>
+    <mxCell id="meshmsDocs" edge="1" parent="1" source="mesh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.6666666666666666;entryX=0;entryY=0.5;" target="msDocs" value="8084">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="msBusqueda" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#c0392b;strokeColor=#7b241c;fontColor=#ffffff;fontStyle=1;" value="Búsqueda&lt;br&gt;8085 · 2 réplicas" vertex="1">
+      <mxGeometry height="60" width="280" x="980" y="565" as="geometry" />
+    </mxCell>
+    <mxCell id="meshmsBusqueda" edge="1" parent="1" source="mesh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.8333333333333334;entryX=0;entryY=0.5;" target="msBusqueda" value="8085">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="mysql" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#8e44ad;strokeColor=#5b2c6f;fontColor=#ffffff;boundedLbl=1;" value="MySQL 8.4&lt;br&gt;nexusvital_db&lt;br&gt;1 réplica · Manager" vertex="1">
+      <mxGeometry height="100" width="170" x="1330" y="350" as="geometry" />
+    </mxCell>
+    <mxCell id="vol" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Volumen externo&lt;br&gt;nexus_mysql-recovery-data" vertex="1">
+      <mxGeometry height="60" width="220" x="1300" y="490" as="geometry" />
+    </mxCell>
+    <mxCell id="dbmsGestion" edge="1" parent="1" source="msGestion" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#8e44ad;exitX=1;exitY=0.5;entryX=0;" target="mysql" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="dbmsHistorial" edge="1" parent="1" source="msHistorial" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#8e44ad;exitX=1;exitY=0.5;entryX=0;" target="mysql" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="dbmsAuth" edge="1" parent="1" source="msAuth" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#8e44ad;exitX=1;exitY=0.5;entryX=0;" target="mysql" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="dbmsDocs" edge="1" parent="1" source="msDocs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#8e44ad;exitX=1;exitY=0.5;entryX=0;" target="mysql" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="dbmsBusqueda" edge="1" parent="1" source="msBusqueda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#8e44ad;exitX=1;exitY=0.5;entryX=0;" target="mysql" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="volume" edge="1" parent="1" source="mysql" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;" target="vol" value="persistencia">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="lambda" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f39c12;strokeColor=#9c640c;fontColor=#ffffff;" value="AWS Lambda&lt;br&gt;registra-historial&lt;br&gt;Python 3.12 · VPC" vertex="1">
+      <mxGeometry height="85" width="210" x="490" y="570" as="geometry" />
+    </mxCell>
+    <mxCell id="queue" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fce7f3;strokeColor=#be185d;fontSize=14;" value="Amazon SQS&lt;br&gt;nexus-historial-queue" vertex="1">
+      <mxGeometry height="65" width="250" x="470" y="840" as="geometry" />
+    </mxCell>
+    <mxCell id="dlq" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Dead Letter Queue&lt;br&gt;maxReceiveCount = 3" vertex="1">
+      <mxGeometry height="65" width="230" x="770" y="840" as="geometry" />
+    </mxCell>
+    <mxCell id="cw" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Amazon CloudWatch&lt;br&gt;Logs de Lambda" vertex="1">
+      <mxGeometry height="70" width="250" x="30" y="570" as="geometry" />
+    </mxCell>
+    <mxCell id="ci" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="GitHub Actions&lt;br&gt;Maven · build · deploy" vertex="1">
+      <mxGeometry height="70" width="220" x="30" y="380" as="geometry" />
+    </mxCell>
+    <mxCell id="hub" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Docker Hub&lt;br&gt;Imágenes SHA / latest" vertex="1">
+      <mxGeometry height="60" width="220" x="30" y="480" as="geometry" />
+    </mxCell>
+    <mxCell id="manager" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#172554;fontSize=14;" value="Manager · Leader&lt;br&gt;Administración del stack" vertex="1">
+      <mxGeometry height="65" width="260" x="780" y="665" as="geometry" />
+    </mxCell>
+    <mxCell id="clientgw" edge="1" parent="1" source="client" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;" target="gateway" value="HTTPS">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="gw" edge="1" parent="1" source="gateway" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;" target="nlb" value="VPC Link">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="nlbmesh" edge="1" parent="1" source="nlb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;" target="mesh" value="TCP">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="pub" edge="1" parent="1" source="msDocs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#be185d;exitX=0.5;exitY=1;entryX=1;entryY=0.5;" target="queue" value="Evento JSON">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1120" y="510" />
+          <mxPoint x="950" y="510" />
+          <mxPoint x="950" y="805" />
+          <mxPoint x="740" y="805" />
+          <mxPoint x="740" y="872" />
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="trigger" edge="1" parent="1" source="queue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;strokeColor=#be185d;" target="lambda" value="Trigger SQS">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="redrive" edge="1" parent="1" source="queue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;" target="dlq" value="Redrive">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="post" edge="1" parent="1" source="lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#d97706;" target="nlb" value="POST Historial :8082">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="logs" edge="1" parent="1" source="lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;" target="cw" value="Logs">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="build" edge="1" parent="1" source="ci" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;" target="hub" value="Push">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="deploy" edge="1" parent="1" source="ci" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="manager" value="SSH temporal /32">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="310" y="415" />
+          <mxPoint x="310" y="698" />
+          <mxPoint x="750" y="698" />
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="pull" edge="1" parent="1" source="hub" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeWidth=2;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.8;" target="manager" value="Imágenes">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="340" y="510" />
+          <mxPoint x="340" y="720" />
+          <mxPoint x="750" y="720" />
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="note" parent="1" style="text;html=1;fontSize=13;align=left;" value="HTTPS externo · HTTP interno · NLB en una AZ · escalamiento manual · SQS entrega al menos una vez" vertex="1">
+      <mxGeometry height="35" width="1500" x="30" y="940" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>

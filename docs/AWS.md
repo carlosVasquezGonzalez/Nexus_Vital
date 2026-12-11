@@ -17,6 +17,9 @@ La infraestructura se encuentra desplegada en la región us-east-1 (Norte de Vir
 | Amazon CloudWatch | Registro y monitoreo de ejecuciones |
 | AWS IAM | Administración de permisos y roles |
 | Security Groups | Control del tráfico de red |
+| Network Load Balancer (NLB) | Distribución del tráfico privado hacia Docker Swarm |
+| VPC Link | Integración privada entre API Gateway y el NLB |
+| Amazon VPC | Conectividad privada entre los componentes de AWS |
 
 ## 3. Amazon EC2
 
@@ -78,7 +81,6 @@ Ejemplo de evento:
 |---|---|
 | SQS_QUEUE_URL | Dirección de la cola principal |
 | AWS_REGION | Región de AWS |
-
 ## 5. AWS Lambda
 
 Se implementó una función serverless denominada `registra-historial`.
@@ -91,22 +93,37 @@ Se implementó una función serverless denominada `registra-historial`.
 | Rol de ejecución | LabRole |
 | Disparador | Amazon SQS |
 | Memoria | 128 MB |
+| Región | us-east-1 |
+| Tamaño de lote SQS | 1 |
 
 La función consume los mensajes de la cola principal, interpreta su contenido y realiza una petición HTTP POST al microservicio Historial.
 
 Como resultado, se genera automáticamente un registro asociado al documento ingresado.
 
+### Conectividad privada
+
+La función Lambda se encuentra asociada a la VPC de NexusVital mediante una subred y un Security Group específico.
+
+| Configuración | Valor |
+|---|---|
+| Zona de disponibilidad de la subred | us-east-1b |
+| Conectividad | VPC |
+| Destino | Network Load Balancer interno |
+| Puerto de destino | 8082 |
+
 ### Variable de entorno
 
 `HISTORIAL_URL`
 
-Esta variable contiene la dirección del endpoint del microservicio Historial:
+La variable contiene la dirección DNS del Network Load Balancer interno y el endpoint del microservicio Historial:
 
 ```text
-http://IP_PUBLICA_MANAGER:8082/api/historiales
+http://nexus-nlb-interno-c12cfd6ec70af500.elb.us-east-1.amazonaws.com:8082/api/historiales
 ```
 
-La dirección debe actualizarse si cambia la IP pública del Manager.
+La dirección se obtiene automáticamente durante el aprovisionamiento ejecutado por GitHub Actions.
+
+La comunicación entre Lambda y el microservicio Historial ya no depende de la dirección IP pública del Manager.
 
 El código fuente se encuentra en:
 
@@ -130,7 +147,37 @@ API Gateway proporciona un punto de entrada centralizado para los cinco microser
 
 Cada recurso dispone de una ruta principal y una ruta proxy para acceder a sus recursos secundarios.
 
-Se utiliza una integración HTTP_PROXY para redirigir las peticiones hacia los microservicios desplegados en Docker Swarm.
+### Integración privada mediante VPC Link
+
+API Gateway utiliza integraciones HTTP_PROXY con conexión VPC_LINK hacia un Network Load Balancer interno denominado `nexus-nlb-interno`.
+
+El balanceador dispone de cinco listeners TCP y cinco Target Groups.
+
+| Target Group | Puerto | Microservicio |
+|---|---|---|
+| nexus-tg-usuarios | 8081 | Usuarios |
+| nexus-tg-historial | 8082 | Historial |
+| nexus-tg-autenticacion | 8083 | Autenticación |
+| nexus-tg-documentos | 8084 | Documentos |
+| nexus-tg-busqueda | 8085 | Búsqueda |
+
+Los tres nodos EC2 se encuentran registrados en los Target Groups. Docker Swarm distribuye las solicitudes mediante su routing mesh hacia las réplicas disponibles.
+
+Las comprobaciones de salud utilizan el endpoint `/actuator/health`.
+
+### Restricción de acceso directo
+
+El Security Group del clúster permite el tráfico hacia los puertos 8081 a 8085 únicamente desde el Security Group del NLB.
+
+Se eliminó la regla de acceso público directo a estos puertos.
+
+Durante las pruebas del 11 de diciembre de 2026 se verificaron los cinco puertos en las tres instancias EC2.
+
+| Prueba | Resultado |
+|---|---|
+| Accesos públicos directos bloqueados | 15 de 15 |
+| Rutas del Gateway sin API Key | 5 de 5 con HTTP 403 |
+| Rutas del Gateway con API Key | 5 de 5 con HTTP 200 |
 
 ### Protección mediante API Key
 
@@ -176,22 +223,54 @@ Durante la prueba de integración posterior al despliegue CI/CD se verificó:
 - Duración aproximada de 475 milisegundos.
 - Consumo máximo de memoria de 50 MB.
 
+### Prueba E2E simultánea del 11 de diciembre de 2026
+
+Se ejecutó una prueba de integración con diez solicitudes concurrentes de registro de documentos mediante API Gateway.
+
+| Indicador | Resultado |
+|---|---|
+| Documentos registrados | 10 de 10 |
+| Ejecuciones Lambda registradas | 10 |
+| Respuestas HTTP 200 de Historial | 10 |
+| Duración mínima de Lambda | 18,10 ms |
+| Duración máxima de Lambda | 632,38 ms |
+| Memoria asignada | 128 MB |
+| Memoria máxima utilizada | 50 MB |
+| Mensajes pendientes en SQS | 0 |
+| Mensajes en DLQ | 0 |
+| Historiales generados | 10 de 10 |
+| Duplicados observados | 0 |
+| Duración total de la prueba | 9,06 segundos |
+
+Los registros de CloudWatch muestran ejecuciones con inicialización del entorno (cold start) y ejecuciones con reutilización del entorno (warm start).
+
+La evidencia de la prueba se encuentra en:
+
+[e2e_20261211_153419_3b58dca7.json](../evidencias/e2e_20261211_153419_3b58dca7.json)
+
+## 8. Integración de los servicios
 ## 8. Integración de los servicios
 
 El flujo de comunicación implementado es el siguiente:
 
-1. El cliente envía una petición POST a API Gateway.
+1. El cliente envía una petición HTTPS POST a API Gateway.
 2. API Gateway verifica la API Key.
-3. La petición se redirige al microservicio Documentos.
-4. Documentos almacena el registro en MySQL.
-5. Documentos publica un evento en Amazon SQS.
-6. AWS Lambda consume el mensaje.
-7. Lambda realiza una petición POST al microservicio Historial.
-8. Historial almacena el nuevo registro en MySQL.
-9. El cliente consulta el historial actualizado mediante API Gateway.
+3. API Gateway utiliza VPC Link para acceder al NLB interno.
+4. El NLB dirige la petición al puerto 8084 de Docker Swarm.
+5. Docker Swarm distribuye la solicitud al microservicio Documentos.
+6. Documentos almacena el registro en MySQL.
+7. Documentos publica un evento en Amazon SQS.
+8. AWS Lambda consume el mensaje.
+9. Lambda realiza una petición HTTP POST mediante el NLB interno, utilizando el puerto 8082.
+10. El microservicio Historial almacena el nuevo registro en MySQL.
+11. El cliente consulta el historial actualizado mediante API Gateway.
 
-Este mecanismo permite realizar el procesamiento del historial de manera asíncrona.
+El procesamiento del historial se realiza de manera asíncrona.
 
+La comunicación de API Gateway y Lambda hacia los microservicios utiliza conectividad privada.
+
+Los puertos del backend no se encuentran expuestos directamente a Internet.
+## 9. Aprovisionamiento automatizado
 ## 9. Aprovisionamiento automatizado
 
 El archivo `scripts/provision-aws.sh` permite automatizar parte de la configuración de los servicios cloud.
@@ -201,6 +280,7 @@ Sus principales responsabilidades son:
 - Crear o reutilizar las colas SQS.
 - Configurar la Dead Letter Queue.
 - Crear o actualizar AWS Lambda.
+- Configurar la conectividad VPC de Lambda.
 - Configurar el disparador SQS.
 - Actualizar las variables de entorno.
 - Verificar los requisitos de API Key.
@@ -208,8 +288,15 @@ Sus principales responsabilidades son:
 
 El script se ejecuta automáticamente como parte del pipeline GitHub Actions.
 
-Las instancias EC2, la configuración inicial de red y la creación original de API Gateway requieren aprovisionamiento previo.
+El workflow obtiene la dirección DNS del NLB interno y configura la variable HISTORIAL_URL utilizada por Lambda.
 
+Durante el despliegue, GitHub Actions autoriza temporalmente la dirección IP del runner mediante una regla SSH de tipo /32 en el Security Group del clúster.
+
+El workflow incluye una etapa de revocación de dicha regla temporal al finalizar el despliegue.
+
+La creación inicial de las instancias EC2, VPC, Security Groups, NLB, Target Groups, VPC Link y API Gateway requiere aprovisionamiento previo.
+
+La automatización actual configura y reutiliza estos recursos existentes.
 ## 10. Verificación de servicios AWS
 
 ### Verificar las credenciales activas
@@ -259,15 +346,20 @@ Después de reiniciar el laboratorio, se recomienda verificar:
 - Variables de entorno de Lambda.
 - Estado del disparador SQS.
 - Configuración de GitHub Secrets.
+- Estado del Network Load Balancer interno.
+- Estado de salud de los Target Groups.
+- Disponibilidad de VPC Link.
+- Configuración VPC y Security Group de Lambda.
+- Restricción de acceso público a los puertos 8081 a 8085.
+- Ausencia de reglas SSH temporales residuales.
 
 ## 12. Limitaciones y mejoras futuras
 
 La implementación corresponde a un entorno académico y utiliza datos ficticios.
 
 Se identifican las siguientes oportunidades de mejora:
-
-- Restringir el acceso público directo a los microservicios.
-- Implementar comunicaciones privadas entre los componentes.
+- Incorporar alta disponibilidad del NLB en múltiples zonas de disponibilidad.
+- Implementar cifrado TLS en las comunicaciones internas.
 - Incorporar autenticación y autorización mediante tokens.
 - Utilizar permisos IAM de mínimo privilegio.
 - Automatizar el aprovisionamiento completo de la infraestructura.
